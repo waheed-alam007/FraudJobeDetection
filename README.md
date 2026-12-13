@@ -13,6 +13,27 @@ app_port: 7860
 🚨 **Live Demo**: https://fraudlens-mu.vercel.app  
 🔧 **Backend API**: https://waeed-fraudlens-backend.hf.space
 
+## Verified on 13 Dec 2026
+
+Opening the demo is not a passing test. A real case was submitted on the live site (title `Data Entry Assistant`, company `Globex Corp`, a fee-and-gift-card posting).
+
+| Check | Result |
+| --- | --- |
+| Page loads and the form accepts input | Pass |
+| Submit for Review calls `POST /api/analyze` | Pass — the request is sent |
+| A risk score comes back | Fail — `The review could not be completed: Server responded with 404` |
+
+The frontend is deployed. The Hugging Face Space at `waeed-fraudlens-backend` is not serving the API, so analysis cannot finish. GitHub Actions has failed every backend deploy: secret `HF_TOKEN` is empty, and the workflow was still pushing to the placeholder `YOUR_HF_USERNAME/FakeJobDetection`.
+
+To make a submitted job return a verdict:
+
+1. Create a Hugging Face write token for the `waeed` account.
+2. In the GitHub repo, add it as Actions secret `HF_TOKEN`.
+3. Make the Space `waeed/fraudlens-backend` public, with Docker SDK and port `7860`.
+4. Push to `main`. The workflow deploys that Space. Submit the same case again and confirm a risk score, not only that the page opens.
+
+Vercel project `fraudlens` (team `tanzeenat`) has root directory `frontend` and `VITE_API_URL=https://waeed-fraudlens-backend.hf.space`. GitHub is not connected to that project yet, so a push does not rebuild the frontend. Connect it from the Vercel dashboard after the Vercel GitHub app can see `waheed-alam007/FraudJobeDetection`, with root directory `frontend`.
+
 ## Overview
 
 **[FraudLens](https://fraudlens-mu.vercel.app)** is a full-stack AI-powered job fraud detection system that analyzes job postings for red flags and automatically sends fraud alerts to moderators via email.
@@ -183,22 +204,26 @@ curl http://localhost:8000/api/global-trends
 
 ### Deploy Backend to Hugging Face Spaces
 
-1. Create account at https://huggingface.co
-2. Create new Space with Docker runtime
-3. Connect your GitHub repo or upload files
-4. Add Secrets:
-   - `EMAIL_SENDER`
-   - `EMAIL_PASSWORD`
-   - `REPORT_RECIPIENT`
-5. Deploy automatically from main branch
+The live Space is `waeed/fraudlens-backend`. A push to `main` runs `.github/workflows/deploy-to-hf.yml`, which needs the GitHub Actions secret `HF_TOKEN` (a Hugging Face write token). The Space must be public or the Vercel demo cannot call it.
+
+Space settings:
+
+- SDK: Docker
+- Port: `7860`
+- Secrets: `EMAIL_SENDER`, `EMAIL_PASSWORD`, `REPORT_RECIPIENT`
+
+After deploy, `GET https://waeed-fraudlens-backend.hf.space/api/global-trends` must return JSON before the demo can score a job.
 
 ### Deploy Frontend to Vercel
 
-1. Create account at https://vercel.com
-2. Import project from GitHub
-3. Set environment variables:
-   - `VITE_API_URL=https://your-hf-space-url`
-4. Deploy
+Production: https://fraudlens-mu.vercel.app
+
+- Root directory: `frontend`
+- Build command: `npm run build`
+- Output directory: `dist`
+- `VITE_API_URL=https://waeed-fraudlens-backend.hf.space` on Production, Preview, and Development
+
+Redeploy the frontend after the backend URL starts returning JSON. Then submit a job and confirm the verdict panel shows a score.
 
 ### Deploy Frontend to Netlify
 

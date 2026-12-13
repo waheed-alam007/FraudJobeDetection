@@ -12,18 +12,20 @@ function App() {
   const [jobData, setJobData] = useState(null);
   const [analysisError, setAnalysisError] = useState(null);
   const [caseTally, setCaseTally] = useState(null);
+  const [serviceStatus, setServiceStatus] = useState('checking');
 
   // Pull the real, live tally of reviewed cases from the backend —
   // no placeholder numbers, this reflects actual logged incidents.
   useEffect(() => {
     fetch(`${API_URL}/api/global-trends`)
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
       .then((data) => {
+        setServiceStatus('online');
         if (data && typeof data.recent_incidents === 'number') {
           setCaseTally(data.recent_incidents);
         }
       })
-      .catch(() => setCaseTally(null));
+      .catch(() => setServiceStatus('unreachable'));
   }, []);
 
   const handleAnalyze = async (jobInputData) => {
@@ -93,13 +95,16 @@ function App() {
 
             <div className="paper-panel rounded px-4 py-2.5 flex items-center gap-2.5 self-start sm:self-auto">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-safe opacity-60"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-safe"></span>
+                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-60 ${serviceStatus === 'unreachable' ? 'bg-risk' : 'bg-safe'}`}></span>
+                <span className={`relative inline-flex rounded-full h-2 w-2 ${serviceStatus === 'unreachable' ? 'bg-risk' : 'bg-safe'}`}></span>
               </span>
               <span className="font-mono text-xs text-inkMuted tracking-wide">
-                {caseTally !== null
-                  ? <><span className="text-ink font-medium">{caseTally.toLocaleString()}</span> {caseTally === 1 ? 'case' : 'cases'} reviewed</>
-                  : 'Bureau online'}
+                {serviceStatus === 'checking' && 'Checking service…'}
+                {serviceStatus === 'unreachable' && 'Backend unreachable'}
+                {serviceStatus === 'online' && caseTally !== null && (
+                  <><span className="text-ink font-medium">{caseTally.toLocaleString()}</span> {caseTally === 1 ? 'case' : 'cases'} reviewed</>
+                )}
+                {serviceStatus === 'online' && caseTally === null && 'Bureau online'}
               </span>
             </div>
           </div>

@@ -9,10 +9,10 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -20,7 +20,12 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "GitHub Actions secret HF_TOKEN is missing."
+            echo "Add a Hugging Face write token for the waeed account, then rerun this workflow."
+            exit 1
+          fi
           git config --global user.email "github-actions@github.com"
           git config --global user.name "GitHub Actions"
-          git remote add hf https://YOUR_HF_USERNAME:${HF_TOKEN}@huggingface.co/spaces/YOUR_HF_USERNAME/FakeJobDetection.git
-          git push hf main --force
+          git remote add hf "https://waeed:${HF_TOKEN}@huggingface.co/spaces/waeed/fraudlens-backend.git"
+          git push hf HEAD:main
