@@ -10,12 +10,12 @@ app_port: 7860
 
 # FraudLens - AI Job Fraud Detection & Reporting System
 
-🚨 **Live Demo**: _(add your Vercel URL here after deployment)_  
-🔧 **Backend API**: _(add your Hugging Face Space URL here after deployment)_
+🚨 **Live Demo**: https://fraudlens-mu.vercel.app  
+🔧 **Backend API**: https://waeed-fraudlens-backend.hf.space
 
 ## Overview
 
-**[FraudLens](http://localhost:5173/)** is a full-stack AI-powered job fraud detection system that analyzes job postings for red flags and automatically sends fraud alerts to moderators via email.
+**[FraudLens](https://fraudlens-mu.vercel.app)** is a full-stack AI-powered job fraud detection system that analyzes job postings for red flags and automatically sends fraud alerts to moderators via email.
 
 ### Key Features
 - ✅ **AI Fraud Detection**: BiLSTM model detects fake job postings by analyzing descriptions and metadata
