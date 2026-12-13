@@ -15,3 +15,5 @@ node_modules/
 .DS_Store
 *.log
 backend/fraudlens.db
+backend/sentinel.db
+*.db

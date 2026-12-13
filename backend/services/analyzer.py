@@ -2,11 +2,14 @@ import numpy as np
 import pickle
 import re
 import os
+from typing import Optional
 from tensorflow.keras.models import load_model
 from tensorflow.keras.preprocessing.sequence import pad_sequences
 from nltk.corpus import stopwords
 import nltk
 import logging
+
+from services.rules import FRAUD_THRESHOLD, evaluate_rules
 
 nltk.download('stopwords')
 logger = logging.getLogger(__name__)
@@ -57,54 +60,40 @@ class FraudAnalyzer:
         text = ' '.join([w for w in text.split() if w not in self.stop_words])
         return text.strip()
 
-    def analyze_posting(self, description: str, requirements: str, benefits: str, has_logo: bool, telecommuting: bool):
-        if self.model is None:
-            return {
-                "is_fraud": False,
-                "risk_score": 0.0,
-                "red_flags": ["Model not loaded"],
-                "feature_importance": {}
-            }
+    def analyze_posting(
+        self,
+        description: str,
+        requirements: str,
+        benefits: str,
+        has_logo: Optional[bool] = None,
+        telecommuting: bool = False,
+    ):
+        # Rules see the raw text. clean_text() drops stopwords such as "no",
+        # which used to erase "no experience" before any keyword could match.
+        rule_result = evaluate_rules(description, requirements, benefits)
+        red_flags = list(rule_result["red_flags"])
 
-        # Clean and combine text
-        combined = (
-            self.clean_text(description) + ' ' +
-            self.clean_text(requirements) + ' ' +
-            self.clean_text(benefits)
-        )
+        model_prob = 0.0
+        model_score = 0.0
+        if self.model is None or self.tokenizer is None:
+            red_flags.append("Model not loaded")
+        else:
+            combined = (
+                self.clean_text(description) + ' ' +
+                self.clean_text(requirements) + ' ' +
+                self.clean_text(benefits)
+            )
+            sequence = self.tokenizer.texts_to_sequences([combined])
+            padded = pad_sequences(sequence, maxlen=MAX_LEN, truncating='post', padding='post')
+            model_prob = float(self.model.predict(padded, verbose=0)[0][0])
+            model_score = round(model_prob * 100, 2)
 
-        # Tokenize and pad
-        sequence = self.tokenizer.texts_to_sequences([combined])
-        padded = pad_sequences(sequence, maxlen=MAX_LEN, truncating='post', padding='post')
-
-        # Predict
-        score = float(self.model.predict(padded, verbose=0)[0][0])
-        risk_score = round(score * 100, 2)
-        is_fraud = score > 0.5
-
-        # Generate red flags based on keywords
-        red_flags = []
-        text_lower = combined.lower()
-
-        flag_keywords = {
-            "wire transfer": "Requests wire transfer",
-            "bitcoin": "Requests cryptocurrency payment",
-            "western union": "Requests Western Union payment",
-            "urgent": "Creates false urgency",
-            "guaranteed": "Makes unrealistic guarantees",
-            "no experience": "Suspiciously low requirements",
-            "upfront": "Requests upfront payment",
-            "gift card": "Requests gift card payment",
-            "money order": "Requests money order",
-            "work from home": "Unverified remote work claim",
-        }
-
-        for keyword, flag in flag_keywords.items():
-            if keyword in text_lower:
-                red_flags.append(flag)
-
-        if not has_logo:
+        # The form has no logo field, so None means "not provided" — not missing.
+        if has_logo is False and "No company logo" not in red_flags:
             red_flags.append("No company logo")
+
+        risk_score = round(min(100.0, max(model_score, float(rule_result["rule_score"]))), 2)
+        is_fraud = risk_score > FRAUD_THRESHOLD
 
         if is_fraud and not red_flags:
             red_flags.append("Suspicious language patterns detected by BiLSTM")
@@ -113,7 +102,12 @@ class FraudAnalyzer:
             "is_fraud": bool(is_fraud),
             "risk_score": risk_score,
             "red_flags": red_flags,
-            "feature_importance": {"bilstm_confidence": score, "text_weight": 0.8, "metadata_weight": 0.2}
+            "feature_importance": {
+                "bilstm_confidence": model_prob,
+                "text_weight": 0.8,
+                "metadata_weight": 0.2,
+                "rule_score": rule_result["rule_score"],
+            },
         }
 
 analyzer = FraudAnalyzer()
