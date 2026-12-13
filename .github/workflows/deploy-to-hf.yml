@@ -25,6 +25,33 @@ jobs:
             echo "Add a Hugging Face write token for the waeed account, then rerun this workflow."
             exit 1
           fi
+          auth=(-H "Authorization: Bearer ${HF_TOKEN}")
+          whoami=$(curl -sS -o whoami.json -w "%{http_code}" "${auth[@]}" https://huggingface.co/api/whoami-v2)
+          python3 - <<'PY'
+          import json
+          d=json.load(open("whoami.json"))
+          token=(d.get("auth") or {}).get("accessToken") or {}
+          print("hf-user:", d.get("name") or d.get("error"))
+          print("token-role:", token.get("role"))
+          PY
+          if [ "$whoami" != "200" ]; then
+            echo "Hugging Face rejected the token (HTTP $whoami)."
+            exit 1
+          fi
+          space=$(curl -sS -o /dev/null -w "%{http_code}" "${auth[@]}" https://huggingface.co/api/spaces/waeed/fraudlens-backend)
+          echo "space-status: $space"
+          if [ "$space" = "404" ] || [ "$space" = "401" ]; then
+            echo "Creating public Docker Space waeed/fraudlens-backend"
+            create=$(curl -sS -o create.json -w "%{http_code}" "${auth[@]}" \
+              -H "Content-Type: application/json" \
+              -d '{"type":"space","name":"fraudlens-backend","private":false,"sdk":"docker"}' \
+              https://huggingface.co/api/repos/create)
+            echo "create-status: $create"
+            if [ "$create" != "200" ] && [ "$create" != "201" ] && [ "$create" != "409" ]; then
+              python3 -c "import json; d=json.load(open('create.json')); print(d.get('error') or d.get('message') or 'create failed')"
+              exit 1
+            fi
+          fi
           git config --global user.email "github-actions@github.com"
           git config --global user.name "GitHub Actions"
           git remote add hf "https://waeed:${HF_TOKEN}@huggingface.co/spaces/waeed/fraudlens-backend.git"
