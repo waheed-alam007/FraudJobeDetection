@@ -2,6 +2,14 @@ import React from 'react';
 import RiskMeter from './RiskMeter';
 import { Stamp, AlertTriangle, ListChecks } from 'lucide-react';
 
+function verdictEdge(result) {
+  if (!result) return '';
+  const score = Number(result.risk_score) || 0;
+  if (result.is_fraud || score >= 60) return 'border-l-4 border-l-risk';
+  if (score >= 30) return 'border-l-4 border-l-brass';
+  return 'border-l-4 border-l-safe';
+}
+
 export default function EvidenceWall({ result, isAnalyzing, error }) {
   if (error) {
     return (
@@ -28,9 +36,7 @@ export default function EvidenceWall({ result, isAnalyzing, error }) {
 
   return (
     <div
-      className={`paper-panel rounded-lg p-7 sm:p-8 transition-colors duration-500 ${
-        result?.is_fraud ? 'border-l-4 border-l-risk' : result ? 'border-l-4 border-l-safe' : ''
-      }`}
+      className={`paper-panel rounded-lg p-7 sm:p-8 transition-colors duration-500 ${verdictEdge(result)}`}
     >
       <div className="flex items-center gap-2.5 mb-6 pb-4 border-b border-panelBorder">
         <Stamp className="text-brass w-5 h-5" strokeWidth={1.75} />
@@ -60,8 +66,8 @@ export default function EvidenceWall({ result, isAnalyzing, error }) {
               ))}
             </ul>
           ) : (
-            <div className="bg-void/50 border border-panelBorder rounded px-3.5 py-3 text-safe text-sm">
-              No red flags detected — posting reads as legitimate.
+            <div className="bg-void/50 border border-panelBorder rounded px-3.5 py-3 text-inkMuted text-sm leading-relaxed">
+              No known scam patterns found. This does not prove the job is genuine, so verify the company independently.
             </div>
           )}
         </div>

@@ -1,11 +1,21 @@
 import React from 'react';
 
+function toneFor(score, isFraud, isAnalyzing) {
+  if (isAnalyzing) {
+    return { ring: 'border-inkMuted/30', text: 'text-inkMuted', label: 'PENDING' };
+  }
+  // Fraud threshold is score > 50, so 51–59 is high risk even though it sits under 60.
+  if (isFraud || score >= 60) {
+    return { ring: 'border-risk', text: 'text-risk', label: 'HIGH RISK' };
+  }
+  if (score >= 30) {
+    return { ring: 'border-brass', text: 'text-brass', label: 'SUSPICIOUS' };
+  }
+  return { ring: 'border-safe', text: 'text-safe', label: 'LOW RISK' };
+}
+
 export default function RiskMeter({ score, isFraud, isAnalyzing }) {
-  const tone = isAnalyzing
-    ? { ring: 'border-inkMuted/30', text: 'text-inkMuted', label: 'PENDING' }
-    : isFraud
-    ? { ring: 'border-risk', text: 'text-risk', label: 'FRAUD RISK' }
-    : { ring: 'border-safe', text: 'text-safe', label: 'VERIFIED SAFE' };
+  const tone = toneFor(score, isFraud, isAnalyzing);
 
   return (
     <div className="flex flex-col items-center">

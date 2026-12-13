@@ -42,7 +42,7 @@ class JobPosting(BaseModel):
     description: str
     requirements: str = ""
     benefits: str = ""
-    has_company_logo: bool = False
+    has_company_logo: Optional[bool] = None
     telecommuting: bool = False
     url: Optional[str] = None
 
