@@ -34,11 +34,10 @@ app_port: 7860
 - **python-dotenv** - Secure credential management
 
 ### Frontend
-- **React 18** - UI framework
+- **React 19** - UI framework
 - **Vite** - Lightning-fast build tool
 - **Tailwind CSS** - Utility-first styling
 - **Lucide Icons** - Icon library
-- **Framer Motion** - Smooth animations
 
 ### Deployment
 - **Docker** - Container orchestration
@@ -86,7 +85,7 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 # Edit .env with your credentials
-python -m uvicorn main:app --reload --port 8000
+python -m uvicorn main:app --reload --port 9000
 ```
 
 **Frontend:**

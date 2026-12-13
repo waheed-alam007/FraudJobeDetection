@@ -1,13 +1,10 @@
-fastapi
-uvicorn
-pydantic
-nltk
-numpy
-tensorflow
-sqlalchemy
-psycopg2-binary
-python-dotenv
-requests
-
-# --- dev / tests (not required to run the API) ---
-pytest
+fastapi==0.141.1
+uvicorn==0.53.0
+pydantic==2.13.5
+nltk==3.10.3
+numpy==2.5.3
+tensorflow==2.21.0
+keras==3.15.1
+sqlalchemy==2.0.53
+python-dotenv==1.2.3
+requests==2.34.2
