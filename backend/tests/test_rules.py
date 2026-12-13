@@ -63,3 +63,84 @@ def test_legit_fintech_mentions_do_not_trip_sensitive_or_fee_rules():
     assert "Asks for CNIC/bank/ID details" not in result["red_flags"]
     assert "Requests a fee, deposit, or upfront payment" not in result["red_flags"]
     assert result["red_flags"] == []
+
+
+TASK_RECHARGE_SCAM = (
+    "Part-time online work: like and rate products on our platform and earn PKR 8,000 daily. "
+    "Create an account and recharge your wallet with PKR 5,000 to unlock tasks. "
+    "Withdrawals are available after completing 3 task sets. "
+    "Join our Telegram group for details."
+)
+
+LEGIT_WALLET_API = (
+    "We are hiring a backend engineer to build a digital wallet and payment recharge API "
+    "for our fintech app using Node.js and PostgreSQL. Interviews are in person. "
+    "Apply via our careers page."
+)
+
+LEGIT_SUPPORT_REVIEWS = (
+    "Customer support executive for our e-commerce store: respond to customer reviews and "
+    "product ratings, handle returns and refunds. Salary PKR 60,000. Join our team in "
+    "Karachi. Interview at our office."
+)
+
+LEGIT_CREDIT_ANALYST = (
+    "Credit Analyst at a commercial bank in Karachi. Review loan applications, verify "
+    "customers' CNIC and bank account details as per KYC policy, and prepare credit reports. "
+    "Interviews will be held in person at our head office. Apply through our careers portal."
+)
+
+LEGIT_GMAIL_DESIGNER = (
+    "We are a small Lahore agency hiring a graphic designer with 2 years of experience in "
+    "Photoshop and Illustrator. Salary PKR 70,000. Send your CV to hr.pixellane@gmail.com. "
+    "Shortlisted candidates will be called for an in-person interview."
+)
+
+NEW_FLAGS = (
+    "Asks you to recharge or deposit money to unlock tasks",
+    "Task-based earning scheme (like/rate/click for pay)",
+    "Withdrawals locked behind task completion",
+    "High daily pay for trivial online tasks",
+)
+
+
+def test_task_recharge_scam_is_high_risk():
+    result = evaluate_rules(TASK_RECHARGE_SCAM)
+    assert result["rule_score"] >= 60
+    assert result["is_fraud"] is True
+    matched = [flag for flag in NEW_FLAGS if flag in result["red_flags"]]
+    assert len(matched) >= 3
+    assert "Hiring only via Telegram/WhatsApp" in result["red_flags"]
+
+
+def test_recharge_does_not_stack_with_fee_rule():
+    result = evaluate_rules(
+        "Pay the registration fee and recharge your wallet to unlock tasks."
+    )
+    assert result["rule_score"] == 40
+    assert "Asks you to recharge or deposit money to unlock tasks" in result["red_flags"]
+    assert "Requests a fee, deposit, or upfront payment" not in result["red_flags"]
+
+
+def _assert_low_without_new_flags(text):
+    result = evaluate_rules(text)
+    assert result["rule_score"] < 30
+    assert result["is_fraud"] is False
+    for flag in NEW_FLAGS:
+        assert flag not in result["red_flags"]
+
+
+def test_legit_wallet_api_stays_low():
+    _assert_low_without_new_flags(LEGIT_WALLET_API)
+
+
+def test_legit_support_reviews_stay_low():
+    _assert_low_without_new_flags(LEGIT_SUPPORT_REVIEWS)
+
+
+def test_legit_credit_analyst_stays_low():
+    _assert_low_without_new_flags(LEGIT_CREDIT_ANALYST)
+
+
+def test_legit_gmail_designer_stays_low():
+    _assert_low_without_new_flags(LEGIT_GMAIL_DESIGNER)

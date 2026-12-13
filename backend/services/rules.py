@@ -78,9 +78,17 @@ def _hiring_on_messenger(text):
     """Interview or contact on Telegram, WhatsApp, or Signal.
 
     'Signal' as in signal processing does not count. The app name needs a
-    preposition (on/via/through/…) or the word 'only'.
+    preposition (on/via/through/…) or the word 'only'. An invite to join
+    that app's group or channel counts too.
     """
     app = r"telegram|whatsapp|signal(?!\s+processing)"
+    # "join our telegram group" / "join the whatsapp channel" — the app name
+    # has to sit between the invite and group/channel, so "join our team" does not.
+    if re.search(
+        rf"\bjoin(?:ing)?\b(?:\W+\w+){{0,6}}\W+\b(?:{app})\b(?:\W+\w+){{0,3}}\W+\b(?:groups?|channels?)\b",
+        text,
+    ):
+        return True
     if re.search(rf"\b(?:{app})\s+only\b", text):
         return True
     if re.search(rf"\bonly\s+(?:on|via|through|by|at)\s+(?:{app})\b", text):
@@ -185,6 +193,157 @@ def _requests_fee(text):
     return _FEE_PATTERN.search(text) is not None
 
 
+# Pay-to-unlock and the fee rule are one family. A posting that hits both
+# is scored once, at the higher weight (this flag wins a tie).
+_FEE_FLAG = "Requests a fee, deposit, or upfront payment"
+_UNLOCK_FLAG = "Asks you to recharge or deposit money to unlock tasks"
+
+_PAY_VERB = r"recharg(?:e|ing|ed)|top[\s-]?ups?|deposit(?:ing|ed)?|fund(?:ing|ed)?|load(?:ing|ed)?"
+_PAY_DEST = r"(?:your|the|our|a)\s+(?:\w+\s+){0,2}(?:wallets?|accounts?|balance)"
+
+_PERIOD = (
+    r"daily|weekly|a\s+day|a\s+week|each\s+day|each\s+week|"
+    r"(?:/|per)\s*day|(?:/|per)\s*week"
+)
+_DAILY = r"daily|a\s+day|each\s+day|(?:/|per)\s*day"
+_CURRENCY_AMOUNT = (
+    r"(?:pkr|rs\.?|usd|\$)\s*\d[\d,]*(?:\.\d+)?"
+    r"|\d[\d,]*(?:\.\d+)?\s*(?:pkr|rs\.?|rupees|usd|dollars)"
+)
+_TASK_ACTION = (
+    r"lik(?:e|es|ing)|rate|rating|reviews?|reviewing|"
+    r"follow(?:ing)?|subscrib(?:e|ing)|click(?:s|ing)?"
+)
+_TASK_OBJECT = r"products?|videos?|posts?|ads?|items?"
+_TRIVIAL_TASK = r"lik(?:e|es|ing)|rate|rating|click(?:s|ing)?|typing|data\s+entry"
+_PAYOUT = r"withdraw(?:als?|s|ing)?|payouts?|cash(?:\s*|-)?out"
+
+
+def _pay_to_unlock(text):
+    """Wallet top-up or an unlock/activate step, not a fintech product mention.
+
+    The pay verb has to come before the wallet or account, so
+    "digital wallet and payment recharge API" does not match. "security
+    deposit" alone stays on the fee rule: there is no wallet or account after it.
+    """
+    if _near(text, rf"\b(?:{_PAY_VERB})\b", rf"\b{_PAY_DEST}\b", 6):
+        return True
+    if _near(text, r"\bunlock(?:ing)?\b", r"\btasks?\b", 3):
+        return True
+    if _near(text, r"\bactivat(?:e|ing)\b", r"\baccounts?\b", 4):
+        return True
+    return _near(text, r"\badd(?:ing)?\s+balance\b", r"\b(?:earn(?:ing)?|start)\b", 8)
+
+
+def _has_periodic_earning(text):
+    """Daily or weekly pay glued to the amount.
+
+    'PKR 8,000 daily' and 'earn 5,000 per day' count. A monthly salary does
+    not, and neither does 'each week' sitting near a separate salary figure.
+    """
+    glued = rf"(?:{_CURRENCY_AMOUNT})\s*(?:{_PERIOD})\b"
+    earned = (
+        rf"\b(?:earn(?:ings|ing)?|income|paid|make)\b"
+        rf"(?:\W+\w+){{0,6}}\W+\d[\d,]*(?:\.\d+)?\s*(?:{_PERIOD})\b"
+    )
+    # "daily earnings of PKR 8,000" — the period word has to modify the pay,
+    # not a nearby schedule ("meet each week. Salary PKR 55,000").
+    reverse = (
+        rf"\b(?:daily|weekly)\s+(?:earnings?|income|pay|salary)\b"
+        rf"(?:\W+\w+){{0,5}}\W+(?:{_CURRENCY_AMOUNT})"
+    )
+    return re.search(rf"{glued}|{earned}|{reverse}", text) is not None
+
+
+def _task_scheme(text):
+    """Like/rate/click work, task sets, or boost orders — not the word 'task' alone."""
+    if re.search(r"\btask\s+sets?\b", text):
+        return True
+    if re.search(r"\bcomplet(?:e|ing|ed)\b(?:\W+\w+){0,5}\W+\btasks?\b", text):
+        return True
+    if _near(text, r"\borders?\b", r"\bboost(?:ing)?\b", 4) or _near(
+        text, r"\bboost(?:ing)?\b", r"\borders?\b", 4
+    ):
+        return True
+    return _near(text, rf"\b(?:{_TASK_ACTION})\b", rf"\b(?:{_TASK_OBJECT})\b", 6) or _near(
+        text, rf"\b(?:{_TASK_OBJECT})\b", rf"\b(?:{_TASK_ACTION})\b", 4
+    )
+
+
+def _task_based_earning(text):
+    """Trivial online tasks only when the post also states daily or weekly pay."""
+    return _task_scheme(text) and _has_periodic_earning(text)
+
+
+def _conditional_withdrawal(text):
+    """Payout held until tasks/orders are done, or until a minimum balance."""
+    payout = rf"\b(?:{_PAYOUT})\b"
+    if re.search(payout, text) is None:
+        return False
+    balance = r"\b(?:minimum|min\.?)\s+balance\b"
+    if _near(text, payout, balance, 10) or _near(text, balance, payout, 10):
+        return True
+    gate = r"\b(?:after|once|until|only)\b"
+    work = r"\b(?:tasks?|sets?|orders?)\b"
+    done = r"\bcomplet(?:e|ing|ed)\b"
+    if _near(text, payout, gate, 8) and (
+        _near(text, payout, done, 12) or _near(text, gate, work, 8)
+    ):
+        return True
+    if _near(text, gate, payout, 14) and (
+        _near(text, done, payout, 14) or _near(text, work, payout, 12)
+    ):
+        return True
+    return False
+
+
+def _snippet_amount_is_large(snippet, amount):
+    lowered = snippet.lower()
+    if "$" in lowered or re.search(r"\b(?:usd|dollars)\b", lowered):
+        return amount >= 100
+    return amount >= 3000
+
+
+def _trivial_task_near(text, start, end, window):
+    before = re.findall(r"[a-z0-9']+", text[:start])
+    after = re.findall(r"[a-z0-9']+", text[end:])
+    nearby = " ".join(before[-window:] + after[:window])
+    return re.search(rf"\b(?:{_TRIVIAL_TASK})\b", nearby) is not None
+
+
+def _large_daily_pay_for_trivial_work(text):
+    """High per-day pay sitting next to like/rate/click/typing/data-entry work.
+
+    Same cutoffs as the older high-pay helper: PKR 3,000/day, USD 100/day.
+    'PKR 60,000' with no daily word, and 'product ratings' without 'rate',
+    do not match.
+    """
+    bound = re.compile(
+        rf"(?:(?:pkr|rs\.?|usd|\$)\s*)?(\d{{1,3}}(?:,\d{{3}})+|\d+(?:\.\d+)?)"
+        rf"(?:\s*(?:pkr|rs\.?|rupees|usd|dollars))?\s*(?:{_DAILY})\b",
+        re.IGNORECASE,
+    )
+    for match in bound.finditer(text):
+        amount = _to_number(match.group(1))
+        if not _snippet_amount_is_large(match.group(0), amount):
+            continue
+        if _trivial_task_near(text, match.start(), match.end(), 16):
+            return True
+    return False
+
+
+def _collapse_fee_family(matched):
+    by_name = {rule["name"]: rule for rule in matched}
+    if _FEE_FLAG not in by_name or _UNLOCK_FLAG not in by_name:
+        return matched
+    drop = (
+        _FEE_FLAG
+        if by_name[_UNLOCK_FLAG]["weight"] >= by_name[_FEE_FLAG]["weight"]
+        else _UNLOCK_FLAG
+    )
+    return [rule for rule in matched if rule["name"] != drop]
+
+
 # ---------------------------------------------------------------------------
 # Rule list. Order is the order flags appear in the UI.
 # Weights on the legacy keyword rules are what push a classic scam
@@ -204,13 +363,33 @@ RULES = [
     },
     {
         "name": "Hiring only via Telegram/WhatsApp",
-        "weight": 25,
+        "weight": 20,
         "match": _hiring_on_messenger,
     },
     {
         "name": "Requests a fee, deposit, or upfront payment",
         "weight": 40,
         "match": _requests_fee,
+    },
+    {
+        "name": _UNLOCK_FLAG,
+        "weight": 40,
+        "match": _pay_to_unlock,
+    },
+    {
+        "name": "Task-based earning scheme (like/rate/click for pay)",
+        "weight": 25,
+        "match": _task_based_earning,
+    },
+    {
+        "name": "Withdrawals locked behind task completion",
+        "weight": 25,
+        "match": _conditional_withdrawal,
+    },
+    {
+        "name": "High daily pay for trivial online tasks",
+        "weight": 15,
+        "match": _large_daily_pay_for_trivial_work,
     },
     {
         "name": "No interview or instant hiring",
@@ -255,14 +434,16 @@ def evaluate_rules(description="", requirements="", benefits=""):
     """
     text = _normalize(" ".join(part for part in (description, requirements, benefits) if part))
 
-    flags = []
-    total = 0
+    matched = []
     for rule in RULES:
         name = rule["name"]
-        if name in flags or not _rule_matches(rule, text):
+        if any(item["name"] == name for item in matched) or not _rule_matches(rule, text):
             continue
-        flags.append(name)
-        total += rule["weight"]
+        matched.append(rule)
+
+    matched = _collapse_fee_family(matched)
+    flags = [rule["name"] for rule in matched]
+    total = sum(rule["weight"] for rule in matched)
 
     rule_score = min(100, total)
     return {
