@@ -1,17 +1,11 @@
-import numpy as np
 import pickle
 import re
 import os
 from typing import Optional
-from tensorflow.keras.models import load_model
-from tensorflow.keras.preprocessing.sequence import pad_sequences
-from nltk.corpus import stopwords
-import nltk
 import logging
 
 from services.rules import FRAUD_THRESHOLD, evaluate_rules
 
-nltk.download('stopwords')
 logger = logging.getLogger(__name__)
 
 MAX_LEN = 300
@@ -40,11 +34,18 @@ class FraudAnalyzer:
             
             logger.info(f"Loading model from: {model_path}")
             logger.info(f"Loading tokenizer from: {tokenizer_path}")
-            
+
+            # TensorFlow is optional so the rules API can run on a free host.
+            # Hugging Face Docker Spaces require a Pro plan.
+            from tensorflow.keras.models import load_model
+            from nltk.corpus import stopwords
+            import nltk
+            nltk.download("stopwords")
+
             self.model = load_model(model_path)
-            with open(tokenizer_path, 'rb') as f:
+            with open(tokenizer_path, "rb") as f:
                 self.tokenizer = pickle.load(f)
-            self.stop_words = set(stopwords.words('english'))
+            self.stop_words = set(stopwords.words("english"))
             logger.info("✅ BiLSTM model and tokenizer loaded successfully")
         except Exception as e:
             logger.error(f"❌ Failed to load model: {e}")
@@ -75,16 +76,15 @@ class FraudAnalyzer:
 
         model_prob = 0.0
         model_score = 0.0
-        if self.model is None or self.tokenizer is None:
-            red_flags.append("Model not loaded")
-        else:
+        if self.model is not None and self.tokenizer is not None:
             combined = (
                 self.clean_text(description) + ' ' +
                 self.clean_text(requirements) + ' ' +
                 self.clean_text(benefits)
             )
+            from tensorflow.keras.preprocessing.sequence import pad_sequences
             sequence = self.tokenizer.texts_to_sequences([combined])
-            padded = pad_sequences(sequence, maxlen=MAX_LEN, truncating='post', padding='post')
+            padded = pad_sequences(sequence, maxlen=MAX_LEN, truncating="post", padding="post")
             model_prob = float(self.model.predict(padded, verbose=0)[0][0])
             model_score = round(model_prob * 100, 2)
 

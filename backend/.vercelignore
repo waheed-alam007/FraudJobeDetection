@@ -1,0 +1,8 @@
+myvenv
+.venv
+venv
+__pycache__
+.pytest_cache
+*.db
+.env
+.vercel

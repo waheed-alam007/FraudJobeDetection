@@ -137,13 +137,17 @@ async def generate_fraud_report(request: ReportRequest):
 @app.get("/api/global-trends")
 async def get_global_trends(db: Session = Depends(get_db)):
     """Returns real fraud trend stats computed from logged incidents."""
-    total_incidents = db.query(func.count(FraudIncident.id)).scalar() or 0
+    try:
+        total_incidents = db.query(func.count(FraudIncident.id)).scalar() or 0
+        rows = db.query(FraudIncident.red_flags).all()
+    except Exception as e:
+        logger.error(f"❌ Could not read incident tally: {e}")
+        return {"targeted_industries": {}, "recent_incidents": 0}
 
     # Aggregate red flag frequency across all logged incidents to
     # approximate which "categories" are most targeted, since the
     # current schema doesn't store an explicit industry field.
     flag_counts = {}
-    rows = db.query(FraudIncident.red_flags).all()
     for (flags_json,) in rows:
         try:
             flags = json.loads(flags_json) if flags_json else []

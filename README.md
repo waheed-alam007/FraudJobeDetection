@@ -11,28 +11,19 @@ app_port: 7860
 # FraudLens - AI Job Fraud Detection & Reporting System
 
 🚨 **Live Demo**: https://fraudlens-mu.vercel.app  
-🔧 **Backend API**: https://waeed-fraudlens-backend.hf.space
+🔧 **Backend API**: https://fraudlens-api-three.vercel.app
 
-## Verified on 13 Dec 2026
+## Verified on 14 Dec 2026
 
-Opening the demo is not a passing test. A real case was submitted on the live site (title `Data Entry Assistant`, company `Globex Corp`, a fee-and-gift-card posting).
+A fee-and-gift-card posting was submitted on the live demo (title `Data Entry Assistant`, company `Globex Corp`).
 
 | Check | Result |
 | --- | --- |
 | Page loads and the form accepts input | Pass |
-| Submit for Review calls `POST /api/analyze` | Pass — the request is sent |
-| A risk score comes back | Fail — `The review could not be completed: Server responded with 404` |
+| `POST /api/analyze` returns a verdict | Pass — risk score **75**, flagged fraudulent |
+| Findings shown in the UI | Fee or upfront payment, gift card payment, unverified remote work |
 
-The frontend is deployed. The Hugging Face Space at `waeed-fraudlens-backend` is not serving the API, so analysis cannot finish. GitHub Actions has failed every backend deploy: secret `HF_TOKEN` is empty, and the workflow was still pushing to the placeholder `YOUR_HF_USERNAME/FakeJobDetection`.
-
-To make a submitted job return a verdict:
-
-1. Create a Hugging Face write token for the `waeed` account.
-2. In the GitHub repo, add it as Actions secret `HF_TOKEN`.
-3. Make the Space `waeed/fraudlens-backend` public, with Docker SDK and port `7860`.
-4. Push to `main`. The workflow deploys that Space. Submit the same case again and confirm a risk score, not only that the page opens.
-
-Vercel project `fraudlens` (team `tanzeenat`) has root directory `frontend` and `VITE_API_URL=https://waeed-fraudlens-backend.hf.space`. GitHub is not connected to that project yet, so a push does not rebuild the frontend. Connect it from the Vercel dashboard after the Vercel GitHub app can see `waheed-alam007/FraudJobeDetection`, with root directory `frontend`.
+Hugging Face will not create a Docker Space on a free account (HTTP 402, Pro required). The live API is the same FastAPI app on Vercel, scored by the rules engine. The BiLSTM model still loads when TensorFlow is installed (`requirements-ml.txt`, or the Docker image). The frontend `VITE_API_URL` is `https://fraudlens-api-three.vercel.app`.
 
 ## Overview
 
@@ -104,7 +95,7 @@ API Docs: http://localhost:8000/docs
 cd backend
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-ml.txt
 cp .env.example .env
 # Edit .env with your credentials
 python -m uvicorn main:app --reload --port 8000
@@ -202,17 +193,11 @@ curl http://localhost:8000/api/global-trends
 
 ## Deployment
 
-### Deploy Backend to Hugging Face Spaces
+### Deploy Backend to Vercel
 
-The live Space is `waeed/fraudlens-backend`. A push to `main` runs `.github/workflows/deploy-to-hf.yml`, which needs the GitHub Actions secret `HF_TOKEN` (a Hugging Face write token). The Space must be public or the Vercel demo cannot call it.
+Production API: https://fraudlens-api-three.vercel.app
 
-Space settings:
-
-- SDK: Docker
-- Port: `7860`
-- Secrets: `EMAIL_SENDER`, `EMAIL_PASSWORD`, `REPORT_RECIPIENT`
-
-After deploy, `GET https://waeed-fraudlens-backend.hf.space/api/global-trends` must return JSON before the demo can score a job.
+The free host runs `backend/requirements.txt` only. Rules score every posting. Docker still installs `requirements-ml.txt` (TensorFlow and NLTK) when you build the image. Hugging Face Docker Spaces need a Pro plan, so `.github/workflows/deploy-to-hf.yml` is manual (`workflow_dispatch`) and is not the live backend.
 
 ### Deploy Frontend to Vercel
 
@@ -221,9 +206,9 @@ Production: https://fraudlens-mu.vercel.app
 - Root directory: `frontend`
 - Build command: `npm run build`
 - Output directory: `dist`
-- `VITE_API_URL=https://waeed-fraudlens-backend.hf.space` on Production, Preview, and Development
+- `VITE_API_URL=https://fraudlens-api-three.vercel.app` on Production, Preview, and Development
 
-Redeploy the frontend after the backend URL starts returning JSON. Then submit a job and confirm the verdict panel shows a score.
+Submit a job on the demo and confirm the verdict shows a score and findings.
 
 ### Deploy Frontend to Netlify
 
@@ -241,7 +226,8 @@ fake_job_detection/
 ├── backend/
 │   ├── main.py                 # FastAPI app
 │   ├── config.py              # Configuration management
-│   ├── requirements.txt        # Python dependencies
+│   ├── requirements.txt        # API runtime (no TensorFlow)
+│   ├── requirements-ml.txt     # TensorFlow, NLTK, tests
 │   ├── .env.example           # Environment template
 │   └── services/
 │       ├── analyzer.py        # Fraud detection logic

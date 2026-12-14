@@ -1,13 +1,7 @@
 fastapi
 uvicorn
 pydantic
-nltk
 numpy
-tensorflow
 sqlalchemy
-psycopg2-binary
 python-dotenv
 requests
-
-# --- dev / tests (not required to run the API) ---
-pytest
